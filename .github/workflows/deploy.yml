@@ -40,7 +40,17 @@ jobs:
   deploy:
     needs: build-check
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
-    runs-on: self-hosted
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # lets AWS issue this job temporary credentials
+    concurrency:
+      group: production
+      cancel-in-progress: false
+    env:
+      REGISTRY: 339712736749.dkr.ecr.us-east-1.amazonaws.com
+      INSTANCE_ID: i-0b34474e5a702a86e
+      TAG: ${{ github.sha }}
     steps:
       - uses: actions/checkout@v4
 
@@ -49,15 +59,42 @@ jobs:
           name: frontend-dist
           path: frontend/dist
 
-      - name: Rebuild and restart services
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: arn:aws:iam::339712736749:role/jr-website-github-deploy
+          aws-region: us-east-1
+
+      - uses: aws-actions/amazon-ecr-login@4e2d8e39d7a39068ab482ed3757ebcfbe06f5e47 # v2.2.1
+
+      - name: Build and push images
         run: |
-          set -e
-          cd backend && podman build -t localhost/benchling-backend:latest -f Containerfile .
-          cd ../frontend && podman build -t localhost/benchling-frontend:latest -f Containerfile.ci .
-          systemctl --user restart backend.service
-          systemctl --user restart frontend.service
+          publish() {
+            image="$REGISTRY/jr-website/$1:$TAG"
+            # Tags can't be overwritten, so a re-run reuses what was already pushed.
+            if docker manifest inspect "$image" > /dev/null 2>&1; then
+              echo "$image already pushed"
+            else
+              docker build -t "$image" -f "$1/$2" "$1"
+              docker push "$image"
+            fi
+          }
+          publish backend Containerfile
+          publish frontend Containerfile.ci
+
+      - name: Deploy on the server
+        run: |
+          id=$(aws ssm send-command --instance-ids "$INSTANCE_ID" --document-name jr-website-deploy \
+            --parameters "ImageTag=$TAG" --query Command.CommandId --output text)
+          status=Pending
+          for _ in $(seq 1 130); do
+            sleep 5
+            status=$(aws ssm get-command-invocation --command-id "$id" --instance-id "$INSTANCE_ID" --query Status --output text)
+            case "$status" in Pending|InProgress|Delayed) ;; *) break ;; esac
+          done
+          aws ssm get-command-invocation --command-id "$id" --instance-id "$INSTANCE_ID" \
+            --query '[StandardOutputContent, StandardErrorContent]' --output text
+          echo "Status: $status"
+          [ "$status" = Success ]
 
       - name: Verify deployment
-        run: |
-          sleep 5
-          curl -sf https://joshromley.com/api/helloworld
+        run: curl -sf --retry 5 --retry-delay 3 --retry-all-errors https://joshromley.com/api/helloworld

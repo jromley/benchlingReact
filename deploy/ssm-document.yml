@@ -1,0 +1,99 @@
+# The deploy script that GitHub Actions triggers on the server through AWS Systems Manager.
+# GitHub can only run this document, not change it. After editing, publish it with:
+#   aws ssm update-document --name jr-website-deploy --document-format YAML \
+#     --content file://deploy/ssm-document.yml --document-version '$LATEST'
+#   aws ssm update-document-default-version --name jr-website-deploy --document-version <new version>
+schemaVersion: "2.2"
+description: Deploy jr-website images from ECR, rolling back if the site does not come up.
+parameters:
+  ImageTag:
+    type: String
+    description: Full git commit SHA the images are tagged with.
+    allowedPattern: "^[0-9a-f]{40}$"
+  Mode:
+    type: String
+    description: "deploy, or check to pull images and validate secrets without touching the running site."
+    default: deploy
+    allowedValues: [deploy, check]
+mainSteps:
+  - action: aws:runShellScript
+    name: deploy
+    inputs:
+      timeoutSeconds: "600"
+      runCommand:
+        - |
+          runuser -u rocky -- env HOME=/home/rocky XDG_RUNTIME_DIR=/run/user/1000 TAG='{{ ImageTag }}' MODE='{{ Mode }}' bash -s <<'DEPLOY'
+          set -euo pipefail
+          umask 077
+          export AWS_DEFAULT_REGION=us-east-1
+          REGISTRY=339712736749.dkr.ecr.us-east-1.amazonaws.com
+          REQUIRED="POSTGRES_USER POSTGRES_PASSWORD POSTGRES_DB ANTHROPIC_API_KEY ADMIN_TOKEN GINGERBREAD_PASSWORD GOOGLE_SERVICE_ACCOUNT_JSON"
+
+          image_id() { podman images -q --no-trunc "$1" | head -n 1 | sed 's/^sha256://'; }
+          running_id() { podman inspect "$1" | jq -r '.[0].Image' | sed 's/^sha256://'; }
+          site_ok() { curl -sf --max-time 5 -o /dev/null --resolve joshromley.com:443:127.0.0.1 "https://joshromley.com$1"; }
+
+          restart_and_check() {
+            systemctl --user restart backend.service || return 1
+            systemctl --user restart frontend.service || return 1
+            for _ in $(seq 1 20); do
+              if site_ok /api/helloworld && site_ok /; then return 0; fi
+              sleep 2
+            done
+            return 1
+          }
+
+          main() {
+            cd "$HOME"
+            work=$(mktemp -d "$HOME/.deploy.XXXXXX")
+            trap 'rm -rf "$work"' EXIT
+
+            echo "Fetching secrets from Parameter Store"
+            aws ssm get-parameters-by-path --path /jr-website/prod --with-decryption --output json > "$work/params.json"
+            jq -r '.Parameters[] | (.Name | split("/") | last) + "=" + .Value' "$work/params.json" | sort > "$work/pg.env"
+            for key in $REQUIRED; do
+              grep -q "^$key=." "$work/pg.env" || { echo "Missing parameter: $key"; exit 1; }
+            done
+            if cmp -s <(grep = pg.env | sort) "$work/pg.env"; then echo "Secrets unchanged"; else echo "Secrets differ from the current pg.env"; fi
+
+            echo "Pulling images for $TAG"
+            aws ecr get-login-password | podman login --authfile "$work/auth.json" --username AWS --password-stdin "$REGISTRY"
+            for app in backend frontend; do
+              podman pull -q --authfile "$work/auth.json" "$REGISTRY/jr-website/$app:$TAG"
+            done
+            if [ "$MODE" = check ]; then echo "Check passed; running site not touched"; exit 0; fi
+
+            old_backend=$(image_id localhost/benchling-backend:latest)
+            old_frontend=$(image_id localhost/benchling-frontend:latest)
+            new_backend=$(image_id "$REGISTRY/jr-website/backend:$TAG")
+            new_frontend=$(image_id "$REGISTRY/jr-website/frontend:$TAG")
+            cp pg.env "$work/pg.env.old"
+
+            # The systemd units run these local names, so retagging is what switches versions.
+            podman tag "$new_backend" localhost/benchling-backend:latest
+            podman tag "$new_frontend" localhost/benchling-frontend:latest
+            mv "$work/pg.env" pg.env
+
+            if restart_and_check && [ "$(running_id backend)" = "$new_backend" ] && [ "$(running_id frontend)" = "$new_frontend" ]; then
+              echo "Deployed $TAG"
+            else
+              echo "Site did not come up on $TAG; rolling back"
+              podman tag "$old_backend" localhost/benchling-backend:latest
+              podman tag "$old_frontend" localhost/benchling-frontend:latest
+              mv "$work/pg.env.old" pg.env
+              if restart_and_check; then echo "Rolled back"; else echo "ROLLBACK FAILED: site needs attention"; fi
+              exit 1
+            fi
+
+            # Keep the current and previous ECR images; drop older ones to save disk.
+            podman images --format json |
+              jq -r --arg prefix "$REGISTRY/jr-website/" '.[] | .Id as $id | (.Names // [])[] | select(startswith($prefix)) | "\($id) \(.)"' |
+              while read -r id name; do
+                case "$id" in
+                  "$new_backend" | "$new_frontend" | "$old_backend" | "$old_frontend") ;;
+                  *) podman rmi "$name" > /dev/null || true ;;
+                esac
+              done
+          }
+          main
+          DEPLOY
