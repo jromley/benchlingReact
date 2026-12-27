@@ -16,6 +16,10 @@ class Settings(BaseSettings):
     contact_rate_limit_per_hour: int = 3
     contact_global_limit_per_day: int = 50
     admin_token: str = ""  # required for uploads; empty disables them entirely
+    gingerbread_password: str = ""  # empty disables the gingerbread page's API
+    gingerbread_failed_logins_per_hour: int = 20
+    gingerbread_sheet_id: str = "14A8SLvN8452olt20wcQWcOX77jtTuSPNsnLkxjvVZnI"
+    google_service_account_json: str = ""  # key file contents, raw JSON or base64
 
     @property
     def database_url(self) -> str:
