@@ -329,3 +329,53 @@ def reset_gingerbread_ballot(judge: str, house: str):
         raise HTTPException(status_code=502, detail="Couldn't reset the ballot in the contest sheet") from e
 
     return {"cleared": cleared}
+
+
+PARTICIPANT_NAME_MAX = 40
+
+
+class GingerbreadParticipant(BaseModel):
+    name: str = Field(max_length=PARTICIPANT_NAME_MAX * 2)
+
+
+def clean_participant_name(raw: str) -> str:
+    name = " ".join(raw.split())
+    if not name:
+        raise HTTPException(status_code=400, detail="Enter a name")
+    if len(name) > PARTICIPANT_NAME_MAX:
+        raise HTTPException(
+            status_code=400, detail=f"Names can be at most {PARTICIPANT_NAME_MAX} characters"
+        )
+    return name
+
+
+@app.post(
+    "/gingerbread/participants",
+    status_code=201,
+    dependencies=[Depends(require_gingerbread_password)],
+)
+def add_gingerbread_participant(participant: GingerbreadParticipant):
+    name = clean_participant_name(participant.name)
+    try:
+        return gingerbread_sheet.add_participant(name)
+    except gingerbread_sheet.ParticipantExists as e:
+        raise HTTPException(status_code=409, detail=f"{name} is already in the contest") from e
+    except gingerbread_sheet.ParticipantsFull as e:
+        raise HTTPException(status_code=409, detail="All 16 participant spots are taken") from e
+    except gingerbread_sheet.SheetNotConfigured as e:
+        raise HTTPException(status_code=503, detail="Contest sheet is not connected yet") from e
+    except Exception as e:
+        raise HTTPException(status_code=502, detail="Couldn't add them to the contest sheet") from e
+
+
+@app.delete("/gingerbread/participants", dependencies=[Depends(require_gingerbread_password)])
+def remove_gingerbread_participant(name: str):
+    name = clean_participant_name(name)
+    try:
+        return gingerbread_sheet.remove_participant(name)
+    except gingerbread_sheet.ParticipantNotFound as e:
+        raise HTTPException(status_code=404, detail=f"No participant named {name}") from e
+    except gingerbread_sheet.SheetNotConfigured as e:
+        raise HTTPException(status_code=503, detail="Contest sheet is not connected yet") from e
+    except Exception as e:
+        raise HTTPException(status_code=502, detail="Couldn't remove them from the contest sheet") from e

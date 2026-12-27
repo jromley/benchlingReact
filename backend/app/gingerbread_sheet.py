@@ -20,7 +20,9 @@ from app.config import settings
 SHEETS_API = "https://sheets.googleapis.com/v4/spreadsheets"
 SCOPES = ["https://www.googleapis.com/auth/spreadsheets"]
 
-TEAMS_RANGE = "Teams!A4:M19"
+TEAMS_FIRST_ROW = 4
+TEAMS_LAST_ROW = 19  # 16 participant slots, each with its scoring formulas already in place
+TEAMS_RANGE = f"Teams!A{TEAMS_FIRST_ROW}:M{TEAMS_LAST_ROW}"
 RUBRIC_RANGE = "Rubric!A4:G9"
 JUDGES_PER_HOUSE_RANGE = "Rubric!B17"
 LEVEL_NAMES_RANGE = "Rubric!D3:G3"
@@ -37,6 +39,18 @@ class SheetNotConfigured(Exception):
 
 
 class BallotsFull(Exception):
+    pass
+
+
+class ParticipantsFull(Exception):
+    pass
+
+
+class ParticipantExists(Exception):
+    pass
+
+
+class ParticipantNotFound(Exception):
     pass
 
 
@@ -106,12 +120,13 @@ def _load() -> dict:
     )
 
     builders = []
-    for row in teams:
+    for offset, row in enumerate(teams):
         name, house_name, theme, received, judged, *_category_avgs, total, place = _pad(row, 13)
         if not str(name).strip():
             continue
         builders.append(
             {
+                "row": TEAMS_FIRST_ROW + offset,
                 "name": str(name).strip(),
                 "house_name": str(house_name),
                 "theme": str(theme),
@@ -201,11 +216,67 @@ def clear_ballot(judge: str, house: str) -> int:
         if not rows:
             return 0
 
-        res = _session().post(
-            _url("/values:batchClear"),
-            json={"ranges": [f"Ballots!A{row}:H{row}" for row in rows]},
+        _clear([f"Ballots!A{row}:H{row}" for row in rows])
+        get_contest(fresh=True)
+        return len(rows)
+
+
+def _clear(ranges: list[str]) -> None:
+    res = _session().post(_url("/values:batchClear"), json={"ranges": ranges}, timeout=15)
+    res.raise_for_status()
+
+
+def find_builder(builders: list[dict], name: str) -> dict | None:
+    """Match a participant by name, ignoring case and extra spaces."""
+    wanted = " ".join(name.split()).casefold()
+    return next((b for b in builders if b["name"].casefold() == wanted), None)
+
+
+def add_participant(name: str) -> dict:
+    """Put a new participant in the first empty slot on the Teams tab."""
+    with _lock:
+        builders = get_contest(fresh=True)["builders"]
+        if find_builder(builders, name):
+            raise ParticipantExists()
+
+        taken = {b["row"] for b in builders}
+        row = next((r for r in range(TEAMS_FIRST_ROW, TEAMS_LAST_ROW + 1) if r not in taken), None)
+        if row is None:
+            raise ParticipantsFull()
+
+        cell = f"Teams!A{row}"
+        res = _session().put(
+            _url(f"/values/{quote(cell)}"),
+            params={"valueInputOption": "RAW"},
+            json={"range": cell, "majorDimension": "ROWS", "values": [[name]]},
             timeout=15,
         )
         res.raise_for_status()
         get_contest(fresh=True)
-        return len(rows)
+        return {"name": name, "row": row}
+
+
+def remove_participant(name: str) -> dict:
+    """Take a participant off the Teams tab, along with every ballot they're part of.
+
+    Clears the ballots they cast and the ballots for their house. Left in place, those
+    would keep counting toward the leaderboard with no visible participant behind them.
+    Only name, house name and theme (A-C) are cleared on Teams, so the row's formulas
+    stay ready for the next person added.
+    """
+    with _lock:
+        contest = get_contest(fresh=True)
+        builder = find_builder(contest["builders"], name)
+        if builder is None:
+            raise ParticipantNotFound()
+
+        stored = builder["name"]
+        ballot_rows = [
+            b["row"] for b in contest["ballots"] if stored in (b["judge"], b["house"])
+        ]
+        _clear(
+            [f"Teams!A{builder['row']}:C{builder['row']}"]
+            + [f"Ballots!A{row}:H{row}" for row in ballot_rows]
+        )
+        get_contest(fresh=True)
+        return {"name": stored, "ballots_cleared": len(ballot_rows)}

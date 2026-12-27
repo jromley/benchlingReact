@@ -104,7 +104,12 @@ function GingerbreadPage() {
         {contest && !judgeIsBuilder && (
           <>
             <TableOfContents contest={contest} />
-            <NamePicker builders={contest.builders} onPick={openJudge} />
+            <NamePicker
+              builders={contest.builders}
+              password={password}
+              onPick={openJudge}
+              onChanged={loadContest}
+            />
             <Leaderboard contest={contest} />
             <Rules rules={contest.rules} />
             <RubricGuide contest={contest} />
@@ -200,7 +205,7 @@ function RubricGuide({ contest }) {
   )
 }
 
-function NamePicker({ builders, onPick }) {
+function NamePicker({ builders, password, onPick, onChanged }) {
   return (
     <div id="gb-judges" className="gingerbread-block">
       <h3>Who are you?</h3>
@@ -215,7 +220,86 @@ function NamePicker({ builders, onPick }) {
           </button>
         ))}
       </div>
+      <ParticipantEditor builders={builders} password={password} onChanged={onChanged} />
     </div>
+  )
+}
+
+const normalizeName = (name) => name.trim().replace(/\s+/g, ' ').toLowerCase()
+
+function ParticipantEditor({ builders, password, onChanged }) {
+  const [name, setName] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [message, setMessage] = useState(null)
+
+  const typed = normalizeName(name)
+  const existing = typed ? builders.find((b) => normalizeName(b.name) === typed) : null
+
+  function handleSubmit(event) {
+    event.preventDefault()
+    if (!typed) return
+
+    let request
+    if (existing) {
+      const ok = window.confirm(
+        `Remove ${existing.name} from the contest? Their ballots, and any ballots for their house, will be cleared too.`,
+      )
+      if (!ok) return
+      const params = new URLSearchParams({ name: existing.name })
+      request = api(`/gingerbread/participants?${params}`, password, { method: 'DELETE' }).then(
+        (res) => {
+          const cleared = res.ballots_cleared
+          return `Removed ${res.name}${cleared ? ` and cleared ${cleared} ${cleared === 1 ? 'ballot' : 'ballots'}` : ''}.`
+        },
+      )
+    } else {
+      request = api('/gingerbread/participants', password, {
+        method: 'POST',
+        body: JSON.stringify({ name }),
+      }).then((res) => `Added ${res.name}.`)
+    }
+
+    setBusy(true)
+    setMessage(null)
+    request
+      .then((text) => {
+        setMessage({ ok: true, text })
+        setName('')
+        return onChanged()
+      })
+      .catch((err) => setMessage({ ok: false, text: err.message }))
+      .finally(() => setBusy(false))
+  }
+
+  return (
+    <form onSubmit={handleSubmit} className="contact-form participant-editor">
+      <label>
+        Add or remove a participant
+        <div className="inline-row">
+          <input
+            type="text"
+            maxLength={40}
+            placeholder="Full name"
+            value={name}
+            onChange={(e) => {
+              setName(e.target.value)
+              setMessage(null)
+            }}
+          />
+          <button
+            type="submit"
+            className={existing ? 'btn btn-danger' : 'btn'}
+            disabled={busy || !typed}
+          >
+            {busy ? 'Saving...' : existing ? `Remove ${existing.name}` : 'Add participant'}
+          </button>
+        </div>
+      </label>
+      <p className="gingerbread-hint">
+        Type a new name to add someone. Typing a current participant's name removes them.
+      </p>
+      {message && <p className={message.ok ? 'success' : 'error'}>{message.text}</p>}
+    </form>
   )
 }
 

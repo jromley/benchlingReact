@@ -974,3 +974,27 @@ a.more:hover {
   text-underline-offset: 3px;
   cursor: pointer;
 }
+
+.participant-editor {
+  margin-top: 24px;
+  padding: 18px 20px;
+  background: var(--card);
+  border: 1px dashed var(--line);
+  border-radius: 16px;
+  gap: 8px;
+
+  .gingerbread-hint {
+    margin: 0;
+    font-size: 14px;
+  }
+}
+
+.btn-danger {
+  background: var(--error);
+  border-color: var(--error);
+
+  &:hover {
+    background: #8f1e18;
+    border-color: #8f1e18;
+  }
+}
