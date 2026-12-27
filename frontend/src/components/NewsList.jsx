@@ -21,8 +21,8 @@ function NewsList() {
       .catch((err) => setError(err.message))
   }, [])
 
-  if (error) return <p style={{ color: 'red' }}>Error: {error}</p>
-  if (articles.length === 0) return <p>Loading articles...</p>
+  if (error) return <p className="error">Error: {error}</p>
+  if (articles.length === 0) return <p className="muted">Loading articles...</p>
 
   return (
     <ul className="news-list">

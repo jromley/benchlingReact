@@ -50,7 +50,7 @@ function ChatWidget() {
         ))}
         {sending && <div className="chat-message chat-message-assistant">...</div>}
       </div>
-      {error && <p style={{ color: 'red' }}>{error}</p>}
+      {error && <p className="error chat-error">{error}</p>}
       <form onSubmit={handleSubmit} className="chat-input-row">
         <input
           type="text"
@@ -59,7 +59,7 @@ function ChatWidget() {
           placeholder="Type a message..."
           disabled={sending}
         />
-        <button type="submit" disabled={sending || !input.trim()}>
+        <button type="submit" className="btn" disabled={sending || !input.trim()}>
           Send
         </button>
       </form>

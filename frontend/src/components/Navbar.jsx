@@ -1,25 +1,32 @@
-const NAV_LINKS = [
-  { href: '/#about', label: 'About Me' },
-  { href: '/#resume', label: 'Resume' },
-  { href: '/#ai-integration', label: 'AI Integration' },
-  { href: '/#contact', label: 'Contact' },
-  { href: '/gingerbread', label: 'Gingerbread' },
-]
+import { NAV_LINKS } from '../siteLinks'
+
+function isCurrent(href) {
+  const path = window.location.pathname.replace(/\/+$/, '')
+  return path === href || path.startsWith(`${href}/`)
+}
 
 function Navbar() {
   return (
-    <nav className="navbar">
-      <a className="navbar-name" href="/#top">
-        Josh Romley
-      </a>
-      <ul className="navbar-links">
-        {NAV_LINKS.map((link) => (
-          <li key={link.href}>
-            <a href={link.href}>{link.label}</a>
-          </li>
-        ))}
-      </ul>
-    </nav>
+    <header className="hd">
+      <div className="wrap">
+        <a className="brand" href="/">
+          <span className="brand-mark" aria-hidden="true">
+            JR
+          </span>
+          Josh Romley
+        </a>
+        <nav className="nav" aria-label="Main">
+          {NAV_LINKS.map((link) => (
+            <a key={link.href} href={link.href} aria-current={isCurrent(link.href) ? 'page' : undefined}>
+              {link.label}
+            </a>
+          ))}
+        </nav>
+        <a className="btn btn-small" href="/#contact">
+          Get in touch
+        </a>
+      </div>
+    </header>
   )
 }
 

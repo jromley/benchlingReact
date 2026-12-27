@@ -70,10 +70,10 @@ function ContactForm() {
         value={website}
         onChange={(e) => setWebsite(e.target.value)}
       />
-      <button type="submit" disabled={status === 'sending'}>
+      <button type="submit" className="btn" disabled={status === 'sending'}>
         {status === 'sending' ? 'Sending...' : 'Send'}
       </button>
-      {status === 'error' && <p style={{ color: 'red' }}>Error: {errorText}</p>}
+      {status === 'error' && <p className="error">Error: {errorText}</p>}
     </form>
   )
 }
