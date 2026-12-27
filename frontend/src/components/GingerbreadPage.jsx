@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import Navbar from './Navbar'
+import Footer from './Footer'
 
 const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:8000'
 const PASSWORD_KEY = 'gingerbreadPassword'
@@ -71,8 +72,10 @@ function GingerbreadPage() {
     <div id="top">
       <Navbar />
       <main className="gingerbread">
-        <section>
-          <h2>Gingerbread House Xtreme Home Makeover</h2>
+        <section className="wrap">
+          <h2>
+            Gingerbread House Xtreme Home Makeover<span className="dot">.</span>
+          </h2>
 
           {!contest && (
             <PasswordForm
@@ -101,6 +104,7 @@ function GingerbreadPage() {
           )}
         </section>
       </main>
+      <Footer />
     </div>
   )
 }
@@ -129,10 +133,10 @@ function PasswordForm({ hasStoredPassword, error, onSubmit }) {
           onChange={(e) => setValue(e.target.value)}
         />
       </label>
-      <button type="submit" disabled={checking}>
+      <button type="submit" className="btn" disabled={checking}>
         {checking ? 'Checking...' : 'Enter'}
       </button>
-      {error && <p className="gingerbread-error">{error}</p>}
+      {error && <p className="error">{error}</p>}
     </form>
   )
 }
@@ -267,7 +271,7 @@ function JudgePanel({ password, contest, judge, onBack, onSaved }) {
       </button>
       <h3>{judge}'s ballots</h3>
 
-      {loadError && <p className="gingerbread-error">{loadError}</p>}
+      {loadError && <p className="error">{loadError}</p>}
       {!ballots && !loadError && <p>Loading your ballots...</p>}
 
       {ballots && (
@@ -343,14 +347,14 @@ function JudgePanel({ password, contest, judge, onBack, onSaved }) {
                     ` (${categories.length - filled.length} left to score)`}
                 </p>
 
-                <button type="submit" disabled={saving}>
+                <button type="submit" className="btn" disabled={saving}>
                   {saving ? 'Saving...' : ballotFor(house) ? 'Update ballot' : 'Save ballot'}
                 </button>
               </>
             )}
 
             {message && (
-              <p className={message.ok ? 'gingerbread-saved' : 'gingerbread-error'}>
+              <p className={message.ok ? 'success' : 'error'}>
                 {message.text}
               </p>
             )}
