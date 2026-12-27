@@ -17,7 +17,7 @@ from app import gingerbread_sheet
 from app.config import settings
 from app.db import engine
 
-app = FastAPI(title="benchling-react backend")
+app = FastAPI(title="jr-website backend")
 storage_dir = Path(settings.pdf_storage_dir)
 storage_dir.mkdir(parents=True, exist_ok=True)
 ses_client = boto3.client("ses", region_name=settings.ses_region)
