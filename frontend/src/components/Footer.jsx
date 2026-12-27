@@ -1,11 +1,11 @@
-const LINKEDIN_URL = 'https://www.linkedin.com/in/josh-romley-061a435a/'
+import { LINKEDIN_URL, NAV_LINKS } from '../siteLinks'
 
 function Footer() {
   return (
     <footer className="ft">
       <div className="wrap">
         <div>
-          <a className="brand" href="/#top">
+          <a className="brand" href="/">
             <span className="brand-mark" aria-hidden="true">
               JR
             </span>
@@ -17,9 +17,10 @@ function Footer() {
         <div>
           <h4>Site</h4>
           <ul>
-            <li><a href="/#about">About</a></li>
-            <li><a href="/#resume">Resume</a></li>
-            <li><a href="/#ai-integration">AI integration</a></li>
+            <li><a href="/">Home</a></li>
+            {NAV_LINKS.map((link) => (
+              <li key={link.href}><a href={link.href}>{link.label}</a></li>
+            ))}
           </ul>
         </div>
         <div>

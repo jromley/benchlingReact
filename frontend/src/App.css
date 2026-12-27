@@ -93,6 +93,12 @@
     &:hover {
       background: var(--soft);
     }
+
+    &[aria-current='page'] {
+      font-weight: 600;
+      color: var(--navy);
+      background: var(--soft);
+    }
   }
 
   @media (max-width: 760px) {
@@ -286,7 +292,120 @@
   }
 }
 
+/* page header (inner pages) */
+.page-hd {
+  padding: clamp(48px, 8vw, 96px) 0 clamp(40px, 6vw, 64px);
+
+  .dek {
+    max-width: 58ch;
+    font-family: var(--serif);
+    font-size: clamp(19px, 2.2vw, 22px);
+    color: var(--muted);
+    margin: 18px 0 0;
+  }
+}
+
 /* cards */
+.cards {
+  display: grid;
+  gap: 18px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+}
+
+.card-link {
+  color: var(--ink);
+  text-decoration: none;
+  transition: border-color 0.15s, transform 0.15s;
+
+  &:hover {
+    border-color: var(--navy);
+    transform: translateY(-2px);
+  }
+
+  p {
+    color: var(--muted);
+  }
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.chip {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--soft);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.chip-live {
+  background: var(--blue-soft);
+  color: var(--blue);
+
+  &::before {
+    content: '';
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: currentColor;
+  }
+}
+
+.more {
+  margin-top: auto;
+  padding-top: 6px;
+  font-weight: 600;
+  color: var(--navy);
+  text-decoration: none;
+}
+
+a.more:hover {
+  text-decoration: underline;
+}
+
+.project p {
+  color: var(--muted);
+}
+
+.role-org {
+  font-weight: 600;
+  color: var(--muted);
+  margin: -8px 0 0;
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.inline-form {
+  margin-top: auto;
+}
+
+.inline-row {
+  display: flex;
+  gap: 8px;
+
+  input {
+    flex: 1;
+  }
+
+  .btn {
+    flex: none;
+  }
+}
 .card {
   display: flex;
   flex-direction: column;
@@ -540,9 +659,10 @@
 
 /* gingerbread */
 .gingerbread {
-  padding: clamp(40px, 6vw, 72px) 0 clamp(56px, 8vw, 96px);
+  padding-top: clamp(32px, 5vw, 56px);
+  padding-bottom: clamp(56px, 8vw, 96px);
 
-  > .wrap > h2 {
+  > h2 {
     margin-bottom: 36px;
   }
 }
@@ -560,10 +680,6 @@
   font-size: 15px;
   color: var(--muted);
   margin-bottom: 18px;
-}
-
-.gingerbread-lock {
-  max-width: 360px;
 }
 
 .gingerbread-names {
@@ -647,6 +763,8 @@
 }
 
 .gingerbread-back {
+  display: inline-block;
+  text-decoration: none;
   font: inherit;
   font-size: 15px;
   padding: 0;

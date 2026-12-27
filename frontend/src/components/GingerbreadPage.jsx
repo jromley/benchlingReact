@@ -1,67 +1,51 @@
-import { useEffect, useState } from 'react'
-import Navbar from './Navbar'
-import Footer from './Footer'
+import { useCallback, useEffect, useState } from 'react'
+import Layout from './Layout'
+import {
+  GINGERBREAD_PASSWORD_KEY,
+  GINGERBREAD_PATH,
+  gingerbreadApi as api,
+} from '../gingerbreadApi'
 
-const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:8000'
-const PASSWORD_KEY = 'gingerbreadPassword'
-
-async function api(path, password, options = {}) {
-  const res = await fetch(`${API_URL}${path}`, {
-    ...options,
-    headers: {
-      'Content-Type': 'application/json',
-      'X-Gingerbread-Password': password,
-    },
-  })
-  if (!res.ok) {
-    let detail = null
-    try {
-      detail = (await res.json()).detail
-    } catch {
-      // not JSON, fall through to the generic message
-    }
-    const error = new Error(typeof detail === 'string' ? detail : `Request failed: ${res.status}`)
-    error.status = res.status
-    throw error
-  }
-  return res.json()
-}
+const UNLOCK_URL = '/projects#gingerbread'
 
 function judgeFromUrl() {
   return new URLSearchParams(window.location.search).get('judge')
 }
 
 function GingerbreadPage() {
-  const [password, setPassword] = useState(() => sessionStorage.getItem(PASSWORD_KEY) ?? '')
+  const [password] = useState(() => sessionStorage.getItem(GINGERBREAD_PASSWORD_KEY) ?? '')
   const [contest, setContest] = useState(null)
   const [error, setError] = useState(null)
   const [judge, setJudge] = useState(judgeFromUrl)
 
-  function loadContest(pw) {
-    return api('/gingerbread', pw)
+  const loadContest = useCallback(() => {
+    return api('/gingerbread', password)
       .then((data) => {
-        sessionStorage.setItem(PASSWORD_KEY, pw)
-        setPassword(pw)
         setContest(data)
         setError(null)
       })
       .catch((err) => {
         if (err.status === 403) {
-          sessionStorage.removeItem(PASSWORD_KEY)
-          setPassword('')
+          // The password changed or was wrong: send guests back to enter it again.
+          sessionStorage.removeItem(GINGERBREAD_PASSWORD_KEY)
+          window.location.replace(UNLOCK_URL)
+          return
         }
         setError(err.message)
       })
-  }
+  }, [password])
 
   useEffect(() => {
-    const stored = sessionStorage.getItem(PASSWORD_KEY)
-    if (stored) loadContest(stored)
-  }, [])
+    if (!password) {
+      window.location.replace(UNLOCK_URL)
+      return
+    }
+    loadContest()
+  }, [password, loadContest])
 
   function selectJudge(name) {
     setJudge(name)
-    const url = name ? `/gingerbread?judge=${encodeURIComponent(name)}` : '/gingerbread'
+    const url = name ? `${GINGERBREAD_PATH}?judge=${encodeURIComponent(name)}` : GINGERBREAD_PATH
     window.history.replaceState(null, '', url)
     window.scrollTo(0, 0)
   }
@@ -69,75 +53,37 @@ function GingerbreadPage() {
   const judgeIsBuilder = contest?.builders.some((b) => b.name === judge)
 
   return (
-    <div id="top">
-      <Navbar />
-      <main className="gingerbread">
-        <section className="wrap">
-          <h2>
-            Gingerbread House Xtreme Home Makeover<span className="dot">.</span>
-          </h2>
+    <Layout title="Gingerbread">
+      <section className="gingerbread wrap">
+        <a className="gingerbread-back" href="/projects">
+          ← Personal Projects
+        </a>
+        <h2>
+          Gingerbread House Xtreme Home Makeover<span className="dot">.</span>
+        </h2>
 
-          {!contest && (
-            <PasswordForm
-              hasStoredPassword={Boolean(password)}
-              error={error}
-              onSubmit={loadContest}
-            />
-          )}
+        {!contest && !error && <p className="muted">Loading the contest...</p>}
+        {error && <p className="error">{error}</p>}
 
-          {contest && !judgeIsBuilder && (
-            <>
-              <NamePicker builders={contest.builders} onPick={selectJudge} />
-              <Leaderboard contest={contest} />
-            </>
-          )}
+        {contest && !judgeIsBuilder && (
+          <>
+            <NamePicker builders={contest.builders} onPick={selectJudge} />
+            <Leaderboard contest={contest} />
+          </>
+        )}
 
-          {contest && judgeIsBuilder && (
-            <JudgePanel
-              key={judge}
-              password={password}
-              contest={contest}
-              judge={judge}
-              onBack={() => selectJudge(null)}
-              onSaved={() => loadContest(password)}
-            />
-          )}
-        </section>
-      </main>
-      <Footer />
-    </div>
-  )
-}
-
-function PasswordForm({ hasStoredPassword, error, onSubmit }) {
-  const [value, setValue] = useState('')
-  const [checking, setChecking] = useState(false)
-
-  if (hasStoredPassword && !error) return <p>Loading the contest...</p>
-
-  function handleSubmit(event) {
-    event.preventDefault()
-    setChecking(true)
-    onSubmit(value).finally(() => setChecking(false))
-  }
-
-  return (
-    <form onSubmit={handleSubmit} className="contact-form gingerbread-lock">
-      <label>
-        Password
-        <input
-          type="password"
-          required
-          autoFocus
-          value={value}
-          onChange={(e) => setValue(e.target.value)}
-        />
-      </label>
-      <button type="submit" className="btn" disabled={checking}>
-        {checking ? 'Checking...' : 'Enter'}
-      </button>
-      {error && <p className="error">{error}</p>}
-    </form>
+        {contest && judgeIsBuilder && (
+          <JudgePanel
+            key={judge}
+            password={password}
+            contest={contest}
+            judge={judge}
+            onBack={() => selectJudge(null)}
+            onSaved={loadContest}
+          />
+        )}
+      </section>
+    </Layout>
   )
 }
 

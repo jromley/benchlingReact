@@ -1,15 +1,15 @@
-const NAV_LINKS = [
-  { href: '/#about', label: 'About' },
-  { href: '/#resume', label: 'Resume' },
-  { href: '/#ai-integration', label: 'AI' },
-  { href: '/gingerbread', label: 'Gingerbread' },
-]
+import { NAV_LINKS } from '../siteLinks'
+
+function isCurrent(href) {
+  const path = window.location.pathname.replace(/\/+$/, '')
+  return path === href || path.startsWith(`${href}/`)
+}
 
 function Navbar() {
   return (
     <header className="hd">
       <div className="wrap">
-        <a className="brand" href="/#top">
+        <a className="brand" href="/">
           <span className="brand-mark" aria-hidden="true">
             JR
           </span>
@@ -17,7 +17,7 @@ function Navbar() {
         </a>
         <nav className="nav" aria-label="Main">
           {NAV_LINKS.map((link) => (
-            <a key={link.href} href={link.href}>
+            <a key={link.href} href={link.href} aria-current={isCurrent(link.href) ? 'page' : undefined}>
               {link.label}
             </a>
           ))}
