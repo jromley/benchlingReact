@@ -57,6 +57,18 @@ function PasscodeEntry() {
         <h1 className="passcode-title">
           Enter project passcode to access an event project<span className="dot">.</span>
         </h1>
+        {unlocked.length > 0 && (
+          <div className="passcode-unlocked">
+            <p className="muted">You've already entered a passcode in this browser tab:</p>
+            <div className="actions">
+              {unlocked.map((p) => (
+                <a key={p.path} className="btn" href={p.path}>
+                  Continue to {p.name} →
+                </a>
+              ))}
+            </div>
+          </div>
+        )}
         <form onSubmit={handleSubmit} className="contact-form passcode-form">
           <label>
             Project passcode
@@ -65,7 +77,7 @@ function PasscodeEntry() {
                 type="password"
                 required
                 autoComplete="off"
-                autoFocus
+                autoFocus={unlocked.length === 0}
                 value={passcode}
                 onChange={(e) => setPasscode(e.target.value)}
               />
@@ -76,16 +88,6 @@ function PasscodeEntry() {
           </label>
           {error && <p className="error">{error}</p>}
         </form>
-        {unlocked.length > 0 && (
-          <p className="passcode-unlocked">
-            Already in:{' '}
-            {unlocked.map((p) => (
-              <a key={p.path} href={p.path}>
-                {p.name} →
-              </a>
-            ))}
-          </p>
-        )}
       </div>
     </header>
   )

@@ -43,10 +43,31 @@ function GingerbreadPage() {
     loadContest()
   }, [password, loadContest])
 
-  function selectJudge(name) {
+  // Picking a name adds a history entry, so the browser's back button returns to
+  // the contest's main page instead of skipping past it to Personal Projects.
+  useEffect(() => {
+    function syncFromUrl() {
+      setJudge(judgeFromUrl())
+      window.scrollTo(0, 0)
+    }
+    window.addEventListener('popstate', syncFromUrl)
+    return () => window.removeEventListener('popstate', syncFromUrl)
+  }, [])
+
+  function openJudge(name) {
+    window.history.pushState({ gingerbreadJudge: name }, '', `${GINGERBREAD_PATH}?judge=${encodeURIComponent(name)}`)
     setJudge(name)
-    const url = name ? `${GINGERBREAD_PATH}?judge=${encodeURIComponent(name)}` : GINGERBREAD_PATH
-    window.history.replaceState(null, '', url)
+    window.scrollTo(0, 0)
+  }
+
+  function goToContestHome() {
+    if (window.history.state?.gingerbreadJudge) {
+      window.history.back() // popstate brings us home, same as the browser's back button
+      return
+    }
+    // Arrived straight on a judge link (e.g. a bookmark): nothing to go back to.
+    window.history.replaceState(null, '', GINGERBREAD_PATH)
+    setJudge(null)
     window.scrollTo(0, 0)
   }
 
@@ -55,9 +76,15 @@ function GingerbreadPage() {
   return (
     <Layout title="Gingerbread">
       <section className="gingerbread wrap">
-        <a className="gingerbread-back" href="/projects">
-          ← Personal Projects
-        </a>
+        {judgeIsBuilder ? (
+          <button type="button" className="gingerbread-back" onClick={goToContestHome}>
+            ← Contest home
+          </button>
+        ) : (
+          <a className="gingerbread-back" href="/projects">
+            ← Personal Projects
+          </a>
+        )}
         <h2>
           Gingerbread House Xtreme Home Makeover<span className="dot">.</span>
         </h2>
@@ -68,7 +95,7 @@ function GingerbreadPage() {
         {contest && !judgeIsBuilder && (
           <>
             <TableOfContents contest={contest} />
-            <NamePicker builders={contest.builders} onPick={selectJudge} />
+            <NamePicker builders={contest.builders} onPick={openJudge} />
             <Leaderboard contest={contest} />
             <Rules rules={contest.rules} />
             <RubricGuide contest={contest} />
@@ -81,7 +108,7 @@ function GingerbreadPage() {
             password={password}
             contest={contest}
             judge={judge}
-            onBack={() => selectJudge(null)}
+            onBack={goToContestHome}
             onSaved={loadContest}
           />
         )}
@@ -307,10 +334,13 @@ function JudgePanel({ password, contest, judge, onBack, onSaved }) {
 
   return (
     <div className="gingerbread-block">
-      <button type="button" className="gingerbread-back" onClick={onBack}>
-        ← Not {judge}?
-      </button>
       <h3>{judge}'s ballots</h3>
+      <p className="gingerbread-hint">
+        Not {judge}?{' '}
+        <button type="button" className="link-button" onClick={onBack}>
+          Pick a different name
+        </button>
+      </p>
 
       {loadError && <p className="error">{loadError}</p>}
       {!ballots && !loadError && <p>Loading your ballots...</p>}

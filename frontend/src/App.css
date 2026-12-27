@@ -401,17 +401,11 @@ a.more:hover {
 }
 
 .passcode-unlocked {
-  margin-top: 16px;
-  font-size: 15px;
-  color: var(--muted);
+  margin-top: 28px;
 
-  a {
-    font-weight: 600;
-    text-decoration: none;
-  }
-
-  a:hover {
-    text-decoration: underline;
+  p {
+    margin-bottom: 12px;
+    font-size: 15px;
   }
 }
 
@@ -968,4 +962,15 @@ a.more:hover {
     line-height: 1.4;
     color: var(--ink);
   }
+}
+
+.link-button {
+  font: inherit;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--blue);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
 }
