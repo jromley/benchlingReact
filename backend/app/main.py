@@ -1,3 +1,4 @@
+import secrets
 import time
 import uuid
 from collections import defaultdict
@@ -6,10 +7,10 @@ from pathlib import Path
 import anthropic
 import boto3
 from botocore.exceptions import ClientError
-from fastapi import FastAPI, File, HTTPException, Request, UploadFile
+from fastapi import Depends, FastAPI, File, Header, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
-from pydantic import BaseModel, EmailStr
+from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import text
 
 from app.config import settings
@@ -21,6 +22,7 @@ storage_dir.mkdir(parents=True, exist_ok=True)
 ses_client = boto3.client("ses", region_name=settings.ses_region)
 anthropic_client = anthropic.Anthropic(api_key=settings.anthropic_api_key)
 chat_request_log: dict[str, list[float]] = defaultdict(list)
+contact_request_log: dict[str, list[float]] = defaultdict(list)
 
 app.add_middleware(
     CORSMiddleware,
@@ -49,7 +51,27 @@ def helloworld():
     return {"message": message}
 
 
-@app.post("/documents")
+def require_admin(x_admin_token: str = Header(default="")):
+    if not settings.admin_token or not secrets.compare_digest(x_admin_token, settings.admin_token):
+        raise HTTPException(status_code=403, detail="Forbidden")
+
+
+def client_ip_of(request: Request) -> str:
+    return request.headers.get("x-real-ip", request.client.host if request.client else "unknown")
+
+
+def check_rate_limit(log: dict[str, list[float]], key: str, limit: int, window_seconds: int = 3600):
+    now = time.time()
+    recent = [t for t in log[key] if t > now - window_seconds]
+    log[key] = recent
+
+    if len(recent) >= limit:
+        raise HTTPException(status_code=429, detail="Rate limit exceeded. Try again later.")
+
+    recent.append(now)
+
+
+@app.post("/documents", dependencies=[Depends(require_admin)])
 def upload_document(file: UploadFile = File(...)):
     if file.content_type != "application/pdf":
         raise HTTPException(status_code=400, detail="Only PDF files are accepted")
@@ -106,13 +128,22 @@ def get_document_file(doc_id: int, download: bool = False):
 
 class ContactRequest(BaseModel):
     email: EmailStr
-    message: str
+    message: str = Field(max_length=5000)
+    website: str = ""  # honeypot: hidden from humans, bots tend to fill it in
 
 
 @app.post("/contact")
-def submit_contact_form(form: ContactRequest):
+def submit_contact_form(form: ContactRequest, request: Request):
+    if form.website:
+        return {"status": "sent"}  # pretend success so bots don't adapt
+
     if not form.message.strip():
         raise HTTPException(status_code=400, detail="Message cannot be empty")
+
+    check_rate_limit(contact_request_log, client_ip_of(request), settings.contact_rate_limit_per_hour)
+    check_rate_limit(
+        contact_request_log, "__global__", settings.contact_global_limit_per_day, window_seconds=86400
+    )
 
     try:
         ses_client.send_email(
@@ -182,22 +213,9 @@ class ChatRequest(BaseModel):
     messages: list[ChatMessage]
 
 
-def check_rate_limit(client_ip: str):
-    now = time.time()
-    window_start = now - 3600
-    recent = [t for t in chat_request_log[client_ip] if t > window_start]
-    chat_request_log[client_ip] = recent
-
-    if len(recent) >= settings.chat_rate_limit_per_hour:
-        raise HTTPException(status_code=429, detail="Rate limit exceeded. Try again later.")
-
-    recent.append(now)
-
-
 @app.post("/chat")
 def chat(req: ChatRequest, request: Request):
-    client_ip = request.headers.get("x-real-ip", request.client.host if request.client else "unknown")
-    check_rate_limit(client_ip)
+    check_rate_limit(chat_request_log, client_ip_of(request), settings.chat_rate_limit_per_hour)
 
     if not req.messages:
         raise HTTPException(status_code=400, detail="No messages provided")

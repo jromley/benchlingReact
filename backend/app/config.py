@@ -13,6 +13,9 @@ class Settings(BaseSettings):
     ses_region: str = "us-east-1"
     anthropic_api_key: str = ""
     chat_rate_limit_per_hour: int = 10
+    contact_rate_limit_per_hour: int = 3
+    contact_global_limit_per_day: int = 50
+    admin_token: str = ""  # required for uploads; empty disables them entirely
 
     @property
     def database_url(self) -> str:

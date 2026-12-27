@@ -5,6 +5,7 @@ const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:8000'
 function ContactForm() {
   const [email, setEmail] = useState('')
   const [message, setMessage] = useState('')
+  const [website, setWebsite] = useState('') // honeypot, hidden from humans
   const [status, setStatus] = useState('idle') // idle | sending | sent | error
   const [errorText, setErrorText] = useState(null)
 
@@ -16,9 +17,10 @@ function ContactForm() {
     fetch(`${API_URL}/contact`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, message }),
+      body: JSON.stringify({ email, message, website }),
     })
       .then((res) => {
+        if (res.status === 429) throw new Error("You've sent a few messages already. Please try again later.")
         if (!res.ok) throw new Error(`Request failed: ${res.status}`)
         return res.json()
       })
@@ -53,10 +55,21 @@ function ContactForm() {
         <textarea
           required
           rows={4}
+          maxLength={5000}
           value={message}
           onChange={(e) => setMessage(e.target.value)}
         />
       </label>
+      <input
+        type="text"
+        name="website"
+        tabIndex={-1}
+        autoComplete="off"
+        aria-hidden="true"
+        style={{ position: 'absolute', left: '-9999px' }}
+        value={website}
+        onChange={(e) => setWebsite(e.target.value)}
+      />
       <button type="submit" disabled={status === 'sending'}>
         {status === 'sending' ? 'Sending...' : 'Send'}
       </button>
