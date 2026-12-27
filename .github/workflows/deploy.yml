@@ -60,4 +60,4 @@ jobs:
       - name: Verify deployment
         run: |
           sleep 5
-          curl -sf https://joshromley-projects.dev/api/helloworld
+          curl -sf https://joshromley.com/api/helloworld
