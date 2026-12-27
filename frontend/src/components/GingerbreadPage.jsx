@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import Layout from './Layout'
 import {
   GINGERBREAD_PASSWORD_KEY,
@@ -17,6 +17,10 @@ function GingerbreadPage() {
   const [contest, setContest] = useState(null)
   const [error, setError] = useState(null)
   const [judge, setJudge] = useState(judgeFromUrl)
+  const judgeRef = useRef(judge)
+  useEffect(() => {
+    judgeRef.current = judge
+  }, [judge])
 
   const loadContest = useCallback(() => {
     return api('/gingerbread', password)
@@ -45,9 +49,14 @@ function GingerbreadPage() {
 
   // Picking a name adds a history entry, so the browser's back button returns to
   // the contest's main page instead of skipping past it to Personal Projects.
+  // Chrome also fires popstate for in-page links like the table of contents (#gb-rubric),
+  // so only react when the judge in the URL actually changed. Otherwise this would
+  // undo the jump to the section.
   useEffect(() => {
     function syncFromUrl() {
-      setJudge(judgeFromUrl())
+      const next = judgeFromUrl()
+      if (next === judgeRef.current) return
+      setJudge(next)
       window.scrollTo(0, 0)
     }
     window.addEventListener('popstate', syncFromUrl)
