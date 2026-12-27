@@ -317,8 +317,8 @@ function Leaderboard({ contest }) {
     <div id="gb-leaderboard" className="gingerbread-block">
       <h3>Leaderboard</h3>
       <p className="gingerbread-hint">
-        Ballots in: {contest.ballots_counted} of {contest.ballots_expected}. Each house needs{' '}
-        {contest.judges_per_house} ballots before it gets a score.
+        Ballots in: {contest.ballots_counted}. A house gets a score once it has at least one
+        counted ballot, and its score is the average of all of them.
       </p>
       <table className="gingerbread-table">
         <thead>
@@ -442,7 +442,7 @@ function JudgePanel({ password, contest, judge, onBack, onSaved }) {
         <>
           <p className="gingerbread-hint">
             {ballots.length === 0
-              ? `Pick a house to judge. Each person judges ${contest.judges_per_house}.`
+              ? 'Pick a house to judge. You can judge as many houses as you like.'
               : `You've started ${ballots.length} ${ballots.length === 1 ? 'ballot' : 'ballots'}. Pick one to change it, or pick a new house.`}
           </p>
 

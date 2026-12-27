@@ -24,7 +24,6 @@ TEAMS_FIRST_ROW = 4
 TEAMS_LAST_ROW = 19  # 16 participant slots, each with its scoring formulas already in place
 TEAMS_RANGE = f"Teams!A{TEAMS_FIRST_ROW}:M{TEAMS_LAST_ROW}"
 RUBRIC_RANGE = "Rubric!A4:G9"
-JUDGES_PER_HOUSE_RANGE = "Rubric!B17"
 LEVEL_NAMES_RANGE = "Rubric!D3:G3"
 RULES_RANGE = "Rubric!A13:A16"  # the "How scoring works" lines
 BALLOTS_FIRST_ROW = 5
@@ -114,9 +113,8 @@ def _parse_ballots(rows: list[list]) -> list[dict]:
 
 
 def _load() -> dict:
-    teams, rubric, judges_per_house, ballot_rows, level_names, rules = _batch_get(
-        [TEAMS_RANGE, RUBRIC_RANGE, JUDGES_PER_HOUSE_RANGE, BALLOTS_RANGE,
-         LEVEL_NAMES_RANGE, RULES_RANGE]
+    teams, rubric, ballot_rows, level_names, rules = _batch_get(
+        [TEAMS_RANGE, RUBRIC_RANGE, BALLOTS_RANGE, LEVEL_NAMES_RANGE, RULES_RANGE]
     )
 
     builders = []
@@ -149,17 +147,14 @@ def _load() -> dict:
             }
         )
 
-    per_house = _number(judges_per_house[0][0]) if judges_per_house and judges_per_house[0] else 3
     ballots = _parse_ballots(ballot_rows)
     return {
         "builders": builders,
         "categories": categories,
         "ballots": ballots,
-        "judges_per_house": per_house,
         "level_names": [str(name) for name in (level_names[0] if level_names else [])],
         "rules": [str(row[0]).strip() for row in rules if row and str(row[0]).strip()],
         "ballots_counted": sum(1 for b in ballots if b["status"] == "Counted"),
-        "ballots_expected": len(builders) * per_house,
     }
 
 
