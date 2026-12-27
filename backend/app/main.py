@@ -13,6 +13,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import text
 
+from app import gingerbread_sheet
 from app.config import settings
 from app.db import engine
 
@@ -23,6 +24,7 @@ ses_client = boto3.client("ses", region_name=settings.ses_region)
 anthropic_client = anthropic.Anthropic(api_key=settings.anthropic_api_key)
 chat_request_log: dict[str, list[float]] = defaultdict(list)
 contact_request_log: dict[str, list[float]] = defaultdict(list)
+gingerbread_failed_logins: dict[str, list[float]] = defaultdict(list)
 
 app.add_middleware(
     CORSMiddleware,
@@ -231,3 +233,82 @@ def chat(req: ChatRequest, request: Request):
         raise HTTPException(status_code=502, detail="Chat request failed") from e
 
     return {"reply": response.content[0].text}
+
+
+def require_gingerbread_password(request: Request, x_gingerbread_password: str = Header(default="")):
+    if not settings.gingerbread_password:
+        raise HTTPException(status_code=404, detail="Not found")
+
+    ip = client_ip_of(request)
+    now = time.time()
+    failures = [t for t in gingerbread_failed_logins[ip] if t > now - 3600]
+    gingerbread_failed_logins[ip] = failures
+
+    # Checked before the password so a locked-out guesser can't tell when they hit the right one.
+    if len(failures) >= settings.gingerbread_failed_logins_per_hour:
+        raise HTTPException(status_code=429, detail="Too many wrong passwords. Try again later.")
+
+    if not secrets.compare_digest(
+        x_gingerbread_password.encode(), settings.gingerbread_password.encode()
+    ):
+        failures.append(now)
+        raise HTTPException(status_code=403, detail="Wrong password")
+
+
+def load_contest(fresh: bool = False) -> dict:
+    try:
+        return gingerbread_sheet.get_contest(fresh=fresh)
+    except gingerbread_sheet.SheetNotConfigured as e:
+        raise HTTPException(status_code=503, detail="Contest sheet is not connected yet") from e
+    except Exception as e:
+        raise HTTPException(status_code=502, detail="Couldn't reach the contest sheet") from e
+
+
+@app.get("/gingerbread", dependencies=[Depends(require_gingerbread_password)])
+def gingerbread_contest():
+    contest = load_contest()
+    return {key: value for key, value in contest.items() if key != "ballots"}
+
+
+@app.get("/gingerbread/ballots", dependencies=[Depends(require_gingerbread_password)])
+def gingerbread_ballots(judge: str):
+    contest = load_contest(fresh=True)
+    latest: dict[str, dict] = {}
+    for ballot in contest["ballots"]:
+        if ballot["judge"] == judge and ballot["house"]:
+            latest[ballot["house"]] = ballot  # later rows replace earlier ones, as in the sheet
+    return list(latest.values())
+
+
+class GingerbreadBallot(BaseModel):
+    judge: str
+    house: str
+    scores: list[int | None] = Field(
+        min_length=gingerbread_sheet.CATEGORY_COUNT, max_length=gingerbread_sheet.CATEGORY_COUNT
+    )
+
+
+@app.put("/gingerbread/ballots", dependencies=[Depends(require_gingerbread_password)])
+def save_gingerbread_ballot(ballot: GingerbreadBallot):
+    contest = load_contest()
+    builder_names = {b["name"] for b in contest["builders"]}
+
+    if ballot.judge not in builder_names or ballot.house not in builder_names:
+        raise HTTPException(status_code=400, detail="Unknown builder")
+    if ballot.judge == ballot.house:
+        raise HTTPException(status_code=400, detail="You can't judge your own house")
+    for score, category in zip(ballot.scores, contest["categories"]):
+        if score is not None and not 0 <= score <= category["max"]:
+            raise HTTPException(
+                status_code=400,
+                detail=f"{category['name']} must be between 0 and {category['max']}",
+            )
+
+    try:
+        return gingerbread_sheet.save_ballot(ballot.judge, ballot.house, ballot.scores)
+    except gingerbread_sheet.BallotsFull as e:
+        raise HTTPException(status_code=409, detail="The Ballots tab is out of rows") from e
+    except gingerbread_sheet.SheetNotConfigured as e:
+        raise HTTPException(status_code=503, detail="Contest sheet is not connected yet") from e
+    except Exception as e:
+        raise HTTPException(status_code=502, detail="Couldn't save to the contest sheet") from e
