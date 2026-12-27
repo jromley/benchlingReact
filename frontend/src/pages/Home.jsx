@@ -42,7 +42,9 @@ function Home() {
               Josh Romley<span className="dot">.</span>
             </h1>
             <p className="lede">
-              Full-stack engineer who ships — from cloud infrastructure to apps people actually use.
+              I'm a full-stack engineer with a broad range of experiences who's always
+              interested in learning more. I hope this website tells you a bit more about me,
+              and if you're interested in working together, please feel free to reach out!
             </p>
             <div className="actions">
               <a className="btn" href="/current-endeavors">

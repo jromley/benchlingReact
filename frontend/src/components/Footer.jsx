@@ -11,7 +11,7 @@ function Footer() {
             </span>
             Josh Romley
           </a>
-          <p className="ft-tag">From cloud infrastructure to apps people actually use.</p>
+          <p className="ft-tag">Software engineer at Axis Technology.</p>
           <p className="ft-copy">© {new Date().getFullYear()} Josh Romley</p>
         </div>
         <div>

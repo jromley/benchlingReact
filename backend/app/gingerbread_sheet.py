@@ -23,6 +23,8 @@ SCOPES = ["https://www.googleapis.com/auth/spreadsheets"]
 TEAMS_RANGE = "Teams!A4:M19"
 RUBRIC_RANGE = "Rubric!A4:G9"
 JUDGES_PER_HOUSE_RANGE = "Rubric!B17"
+LEVEL_NAMES_RANGE = "Rubric!D3:G3"
+RULES_RANGE = "Rubric!A13:A16"  # the "How scoring works" lines
 BALLOTS_FIRST_ROW = 5
 BALLOTS_LAST_ROW = 65
 BALLOTS_RANGE = f"Ballots!A{BALLOTS_FIRST_ROW}:J{BALLOTS_LAST_ROW}"
@@ -98,8 +100,9 @@ def _parse_ballots(rows: list[list]) -> list[dict]:
 
 
 def _load() -> dict:
-    teams, rubric, judges_per_house, ballot_rows = _batch_get(
-        [TEAMS_RANGE, RUBRIC_RANGE, JUDGES_PER_HOUSE_RANGE, BALLOTS_RANGE]
+    teams, rubric, judges_per_house, ballot_rows, level_names, rules = _batch_get(
+        [TEAMS_RANGE, RUBRIC_RANGE, JUDGES_PER_HOUSE_RANGE, BALLOTS_RANGE,
+         LEVEL_NAMES_RANGE, RULES_RANGE]
     )
 
     builders = []
@@ -138,6 +141,8 @@ def _load() -> dict:
         "categories": categories,
         "ballots": ballots,
         "judges_per_house": per_house,
+        "level_names": [str(name) for name in (level_names[0] if level_names else [])],
+        "rules": [str(row[0]).strip() for row in rules if row and str(row[0]).strip()],
         "ballots_counted": sum(1 for b in ballots if b["status"] == "Counted"),
         "ballots_expected": len(builders) * per_house,
     }
@@ -181,3 +186,26 @@ def save_ballot(judge: str, house: str, scores: list[int | None]) -> dict:
 
         updated = get_contest(fresh=True)["ballots"]
         return next(b for b in updated if b["row"] == row)
+
+
+def clear_ballot(judge: str, house: str) -> int:
+    """Clear every ballot this judge has for this house, so none of them counts.
+
+    Clears all of them, not only the latest: clearing just the latest would let an
+    older one start counting again. Only columns A-H are cleared; the Total and
+    Status formulas in I-J stay in place.
+    """
+    with _lock:
+        ballots = get_contest(fresh=True)["ballots"]
+        rows = [b["row"] for b in ballots if b["judge"] == judge and b["house"] == house]
+        if not rows:
+            return 0
+
+        res = _session().post(
+            _url("/values:batchClear"),
+            json={"ranges": [f"Ballots!A{row}:H{row}" for row in rows]},
+            timeout=15,
+        )
+        res.raise_for_status()
+        get_contest(fresh=True)
+        return len(rows)

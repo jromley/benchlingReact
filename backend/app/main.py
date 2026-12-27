@@ -312,3 +312,20 @@ def save_gingerbread_ballot(ballot: GingerbreadBallot):
         raise HTTPException(status_code=503, detail="Contest sheet is not connected yet") from e
     except Exception as e:
         raise HTTPException(status_code=502, detail="Couldn't save to the contest sheet") from e
+
+
+@app.delete("/gingerbread/ballots", dependencies=[Depends(require_gingerbread_password)])
+def reset_gingerbread_ballot(judge: str, house: str):
+    contest = load_contest()
+    builder_names = {b["name"] for b in contest["builders"]}
+    if judge not in builder_names or house not in builder_names:
+        raise HTTPException(status_code=400, detail="Unknown builder")
+
+    try:
+        cleared = gingerbread_sheet.clear_ballot(judge, house)
+    except gingerbread_sheet.SheetNotConfigured as e:
+        raise HTTPException(status_code=503, detail="Contest sheet is not connected yet") from e
+    except Exception as e:
+        raise HTTPException(status_code=502, detail="Couldn't reset the ballot in the contest sheet") from e
+
+    return {"cleared": cleared}

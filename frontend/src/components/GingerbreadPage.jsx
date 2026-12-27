@@ -67,8 +67,11 @@ function GingerbreadPage() {
 
         {contest && !judgeIsBuilder && (
           <>
+            <TableOfContents contest={contest} />
             <NamePicker builders={contest.builders} onPick={selectJudge} />
             <Leaderboard contest={contest} />
+            <Rules rules={contest.rules} />
+            <RubricGuide contest={contest} />
           </>
         )}
 
@@ -87,9 +90,83 @@ function GingerbreadPage() {
   )
 }
 
+function TableOfContents({ contest }) {
+  const entries = [
+    { id: 'gb-judges', label: 'Pick your name' },
+    { id: 'gb-leaderboard', label: 'Leaderboard' },
+    contest.rules?.length ? { id: 'gb-rules', label: 'Rules' } : null,
+    { id: 'gb-rubric', label: 'Rubric guide' },
+  ].filter(Boolean)
+
+  return (
+    <nav className="gingerbread-toc" aria-label="On this page">
+      <h3>On this page</h3>
+      <ol>
+        {entries.map((entry) => (
+          <li key={entry.id}>
+            <a href={`#${entry.id}`}>{entry.label}</a>
+          </li>
+        ))}
+      </ol>
+    </nav>
+  )
+}
+
+function Rules({ rules }) {
+  if (!rules?.length) return null
+  return (
+    <div id="gb-rules" className="gingerbread-block">
+      <h3>Rules</h3>
+      <ul className="facts">
+        {rules.map((rule) => (
+          <li key={rule}>{rule}</li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+const DEFAULT_LEVEL_NAMES = ['Rough', 'Passable', 'Good', 'Outstanding']
+
+function RubricGuide({ contest }) {
+  const levelNames = contest.level_names?.length ? contest.level_names : DEFAULT_LEVEL_NAMES
+  const totalPoints = contest.categories.reduce((sum, c) => sum + c.max, 0)
+
+  return (
+    <div id="gb-rubric" className="gingerbread-block">
+      <h3>Rubric guide</h3>
+      <p className="gingerbread-hint">
+        {contest.categories.length} categories, {totalPoints} points in all. The descriptions are
+        guidelines, so judges can give any score in between.
+      </p>
+      <div className="rubric-list">
+        {contest.categories.map((category) => (
+          <article key={category.name} className="card rubric-card">
+            <div className="rubric-head">
+              <h4>{category.name}</h4>
+              <span className="chip">{category.max} pts</span>
+            </div>
+            <p className="muted">{category.description}</p>
+            <dl className="rubric-levels">
+              {category.levels.map((level, index) =>
+                level ? (
+                  <div key={index}>
+                    <dt>{levelNames[index] ?? ''}</dt>
+                    <dd>{level}</dd>
+                  </div>
+                ) : null,
+              )}
+            </dl>
+          </article>
+        ))}
+      </div>
+    </div>
+  )
+}
+
 function NamePicker({ builders, onPick }) {
   return (
-    <div className="gingerbread-block">
+    <div id="gb-judges" className="gingerbread-block">
       <h3>Who are you?</h3>
       <p className="gingerbread-hint">Click your name to fill in your ballots.</p>
       <div className="gingerbread-names">
@@ -117,7 +194,7 @@ function Leaderboard({ contest }) {
   )
 
   return (
-    <div className="gingerbread-block">
+    <div id="gb-leaderboard" className="gingerbread-block">
       <h3>Leaderboard</h3>
       <p className="gingerbread-hint">
         Ballots in: {contest.ballots_counted} of {contest.ballots_expected}. Each house needs{' '}
@@ -158,6 +235,7 @@ function JudgePanel({ password, contest, judge, onBack, onSaved }) {
   const [house, setHouse] = useState('')
   const [scores, setScores] = useState(() => blankScores(categories.length))
   const [saving, setSaving] = useState(false)
+  const [resetting, setResetting] = useState(false)
   const [message, setMessage] = useState(null)
 
   useEffect(() => {
@@ -206,6 +284,23 @@ function JudgePanel({ password, contest, judge, onBack, onSaved }) {
       .finally(() => setSaving(false))
   }
 
+  function handleReset() {
+    if (!window.confirm(`Reset your ballot for ${house}? This clears all of its scores.`)) return
+    setResetting(true)
+    setMessage(null)
+    const params = new URLSearchParams({ judge, house })
+    api(`/gingerbread/ballots?${params}`, password, { method: 'DELETE' })
+      .then(() => {
+        setBallots((prev) => (prev ?? []).filter((b) => b.house !== house))
+        setScores(blankScores(categories.length))
+        setMessage({ ok: true, text: `Ballot for ${house} reset. It no longer counts.` })
+        onSaved()
+      })
+      .catch((err) => setMessage({ ok: false, text: err.message }))
+      .finally(() => setResetting(false))
+  }
+
+  const busy = saving || resetting
   const filled = scores.filter((s) => s !== '')
   const runningTotal = filled.reduce((sum, s) => sum + Number(s), 0)
   const selected = contest.builders.find((b) => b.name === house)
@@ -293,9 +388,16 @@ function JudgePanel({ password, contest, judge, onBack, onSaved }) {
                     ` (${categories.length - filled.length} left to score)`}
                 </p>
 
-                <button type="submit" className="btn" disabled={saving}>
-                  {saving ? 'Saving...' : ballotFor(house) ? 'Update ballot' : 'Save ballot'}
-                </button>
+                <div className="actions">
+                  <button type="submit" className="btn" disabled={busy}>
+                    {saving ? 'Saving...' : ballotFor(house) ? 'Update ballot' : 'Save ballot'}
+                  </button>
+                  {ballotFor(house) && (
+                    <button type="button" className="btn btn-ghost" disabled={busy} onClick={handleReset}>
+                      {resetting ? 'Resetting...' : 'Reset ballot'}
+                    </button>
+                  )}
+                </div>
               </>
             )}
 
