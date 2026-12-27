@@ -1,26 +1,49 @@
 import { useState } from 'react'
-import Layout, { PageHeader } from '../components/Layout'
+import Layout from '../components/Layout'
 import {
   GINGERBREAD_PASSWORD_KEY,
   GINGERBREAD_PATH,
   gingerbreadApi,
 } from '../gingerbreadApi'
 
-function GingerbreadCard() {
-  const [password, setPassword] = useState('')
+// Event projects are private and reached only by passcode. To add another one,
+// give it a check that resolves when the passcode is right and a path to open.
+const EVENT_PROJECTS = [
+  {
+    name: 'Gingerbread House Xtreme Home Makeover',
+    path: GINGERBREAD_PATH,
+    storageKey: GINGERBREAD_PASSWORD_KEY,
+    check: (passcode) => gingerbreadApi('/gingerbread', passcode),
+  },
+]
+
+async function unlockEventProject(passcode) {
+  let lastError = null
+  for (const project of EVENT_PROJECTS) {
+    try {
+      await project.check(passcode)
+      sessionStorage.setItem(project.storageKey, passcode)
+      return project
+    } catch (err) {
+      lastError = err
+      if (err.status !== 403) break // rate limited or server trouble: stop and report it
+    }
+  }
+  throw lastError?.status === 403 ? new Error("That passcode didn't match any event.") : lastError
+}
+
+function PasscodeEntry() {
+  const [passcode, setPasscode] = useState('')
   const [checking, setChecking] = useState(false)
   const [error, setError] = useState(null)
-  const alreadyUnlocked = Boolean(sessionStorage.getItem(GINGERBREAD_PASSWORD_KEY))
+  const unlocked = EVENT_PROJECTS.filter((p) => sessionStorage.getItem(p.storageKey))
 
   function handleSubmit(event) {
     event.preventDefault()
     setChecking(true)
     setError(null)
-    gingerbreadApi('/gingerbread', password)
-      .then(() => {
-        sessionStorage.setItem(GINGERBREAD_PASSWORD_KEY, password)
-        window.location.assign(GINGERBREAD_PATH)
-      })
+    unlockEventProject(passcode)
+      .then((project) => window.location.assign(project.path))
       .catch((err) => {
         setError(err.message)
         setChecking(false)
@@ -28,31 +51,23 @@ function GingerbreadCard() {
   }
 
   return (
-    <article id="gingerbread" className="card project">
-      <div className="meta">
-        <span className="chip chip-live">Live</span>
-        <span className="chip">Guests only</span>
-      </div>
-      <h3>Gingerbread House Xtreme Home Makeover</h3>
-      <p>
-        Scoring app for our family gingerbread house contest. Judges pick their name, score
-        each house against the rubric, and the leaderboard updates itself from a Google Sheet.
-      </p>
-      {alreadyUnlocked ? (
-        <a className="btn" href={GINGERBREAD_PATH}>
-          Open the contest →
-        </a>
-      ) : (
-        <form onSubmit={handleSubmit} className="contact-form inline-form">
+    <header id="events" className="page-hd">
+      <div className="wrap">
+        <p className="kicker">Personal Projects</p>
+        <h1 className="passcode-title">
+          Enter project passcode to access an event project<span className="dot">.</span>
+        </h1>
+        <form onSubmit={handleSubmit} className="contact-form passcode-form">
           <label>
-            Guest password
+            Project passcode
             <div className="inline-row">
               <input
                 type="password"
                 required
                 autoComplete="off"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
+                autoFocus
+                value={passcode}
+                onChange={(e) => setPasscode(e.target.value)}
               />
               <button type="submit" className="btn" disabled={checking}>
                 {checking ? 'Checking...' : 'Enter'}
@@ -61,47 +76,58 @@ function GingerbreadCard() {
           </label>
           {error && <p className="error">{error}</p>}
         </form>
-      )}
-    </article>
+        {unlocked.length > 0 && (
+          <p className="passcode-unlocked">
+            Already in:{' '}
+            {unlocked.map((p) => (
+              <a key={p.path} href={p.path}>
+                {p.name} →
+              </a>
+            ))}
+          </p>
+        )}
+      </div>
+    </header>
   )
 }
 
 function PersonalProjects() {
   return (
     <Layout title="Personal Projects">
-      <PageHeader kicker="For fun" title="Personal Projects">
-        Things I build outside of work, for friends, family, and myself.
-      </PageHeader>
+      <PasscodeEntry />
 
       <section className="sec">
-        <div className="wrap cards">
-          <GingerbreadCard />
+        <div className="wrap">
+          <div className="sechd">
+            <h2>Other projects</h2>
+          </div>
+          <div className="cards">
+            <article className="card project">
+              <div className="meta">
+                <span className="chip chip-live">Live</span>
+              </div>
+              <h3>This website</h3>
+              <p>
+                A React frontend and FastAPI backend with PostgreSQL, self-hosted on AWS in
+                Podman containers and deployed automatically from GitHub Actions. It also runs
+                the AI news feed and Claude-powered chat assistant.
+              </p>
+              <a className="more" href="/ai-integration">
+                See the AI features →
+              </a>
+            </article>
 
-          <article className="card project">
-            <div className="meta">
-              <span className="chip chip-live">Live</span>
-            </div>
-            <h3>This website</h3>
-            <p>
-              A React frontend and FastAPI backend with PostgreSQL, self-hosted on AWS in
-              Podman containers and deployed automatically from GitHub Actions. It also runs the
-              AI news feed and Claude-powered chat assistant.
-            </p>
-            <a className="more" href="/ai-integration">
-              See the AI features →
-            </a>
-          </article>
-
-          <article className="card project">
-            <div className="meta">
-              <span className="chip">Shipped</span>
-            </div>
-            <h3>Blue Skies</h3>
-            <p>
-              An iOS and Android app I built and published for the non-profit Project Refit,
-              written in Dart and Flutter.
-            </p>
-          </article>
+            <article className="card project">
+              <div className="meta">
+                <span className="chip">Shipped</span>
+              </div>
+              <h3>Blue Skies</h3>
+              <p>
+                An iOS and Android app I built and published for the non-profit Project Refit,
+                written in Dart and Flutter.
+              </p>
+            </article>
+          </div>
         </div>
       </section>
     </Layout>

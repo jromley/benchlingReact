@@ -20,7 +20,7 @@ const EXPLORE = [
     href: '/projects',
     label: 'Personal Projects',
     title: 'Things I build for fun',
-    text: 'Side projects, including the gingerbread house contest app for friends and family.',
+    text: 'Side projects, plus passcode access to event projects like the gingerbread house contest.',
   },
 ]
 

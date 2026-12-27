@@ -6,7 +6,7 @@ import {
   gingerbreadApi as api,
 } from '../gingerbreadApi'
 
-const UNLOCK_URL = '/projects#gingerbread'
+const UNLOCK_URL = '/projects'
 
 function judgeFromUrl() {
   return new URLSearchParams(window.location.search).get('judge')

@@ -390,8 +390,29 @@ a.more:hover {
   gap: 18px;
 }
 
-.inline-form {
-  margin-top: auto;
+.passcode-title {
+  font-size: clamp(32px, 4.6vw, 52px);
+  max-width: 18ch;
+}
+
+.passcode-form {
+  max-width: 460px;
+  margin-top: 32px;
+}
+
+.passcode-unlocked {
+  margin-top: 16px;
+  font-size: 15px;
+  color: var(--muted);
+
+  a {
+    font-weight: 600;
+    text-decoration: none;
+  }
+
+  a:hover {
+    text-decoration: underline;
+  }
 }
 
 .inline-row {
