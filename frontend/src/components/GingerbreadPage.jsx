@@ -538,7 +538,7 @@ function JudgePanel({ password, contest, judge, onBack, onSaved }) {
 
 function statusMessage(status) {
   if (status === 'Counted') return 'Saved. This ballot counts.'
-  if (status === 'Incomplete') return "Saved. Score all six categories so it counts (use 0 if a house earns nothing)."
+  if (status === 'Incomplete') return "Saved. Score every category so it counts (use 0 if a house earns nothing)."
   return `Saved. Status: ${status}`
 }
 
