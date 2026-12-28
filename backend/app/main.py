@@ -280,12 +280,13 @@ def gingerbread_ballots(judge: str):
     return list(latest.values())
 
 
+CATEGORIES_CHANGED = "The judging categories have changed. Reload the page and try again."
+
+
 class GingerbreadBallot(BaseModel):
     judge: str
     house: str
-    scores: list[int | None] = Field(
-        min_length=gingerbread_sheet.CATEGORY_COUNT, max_length=gingerbread_sheet.CATEGORY_COUNT
-    )
+    scores: list[int | None] = Field(min_length=1, max_length=20)  # one per category on the Rubric tab
 
 
 @app.put("/gingerbread/ballots", dependencies=[Depends(require_gingerbread_password)])
@@ -297,6 +298,8 @@ def save_gingerbread_ballot(ballot: GingerbreadBallot):
         raise HTTPException(status_code=400, detail="Unknown builder")
     if ballot.judge == ballot.house:
         raise HTTPException(status_code=400, detail="You can't judge your own house")
+    if len(ballot.scores) != len(contest["categories"]):
+        raise HTTPException(status_code=409, detail=CATEGORIES_CHANGED)
     for score, category in zip(ballot.scores, contest["categories"]):
         if score is not None and not 0 <= score <= category["max"]:
             raise HTTPException(
@@ -306,6 +309,8 @@ def save_gingerbread_ballot(ballot: GingerbreadBallot):
 
     try:
         return gingerbread_sheet.save_ballot(ballot.judge, ballot.house, ballot.scores)
+    except gingerbread_sheet.CategoriesChanged as e:
+        raise HTTPException(status_code=409, detail=CATEGORIES_CHANGED) from e
     except gingerbread_sheet.BallotsFull as e:
         raise HTTPException(status_code=409, detail="The Ballots tab is out of rows") from e
     except gingerbread_sheet.SheetNotConfigured as e:
