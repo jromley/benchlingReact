@@ -26,7 +26,7 @@ TEAMS_LAST_ROW = 19  # 16 participant slots, each with its scoring formulas alre
 TEAMS_RANGE = f"Teams!{TEAMS_FIRST_ROW}:{TEAMS_LAST_ROW}"
 RUBRIC_RANGE = "Rubric!A3:G"  # header, categories, a Total row, then a heading and the contest rules
 BALLOTS_FIRST_ROW = 5
-BALLOTS_LAST_ROW = 65
+BALLOTS_LAST_ROW = 504  # 500 ballots; the sheet has formulas and dropdowns down to this row
 BALLOTS_RANGE = f"Ballots!{BALLOTS_FIRST_ROW}:{BALLOTS_LAST_ROW}"
 CACHE_SECONDS = 15
 
